@@ -40,14 +40,32 @@ import { addDays, addWeeks, formatDateHuman, minutesToTime, parseYmd, startOfWee
 import {
   clearDrafts,
   downloadJson,
+  emptyState,
   loadDrafts,
-  loadState,
   parseImport,
   saveDrafts,
-  saveState,
   serializeState,
   uid,
 } from './lib/storage.js';
+import { readCache, writeCache } from './data/cache.js';
+import {
+  deleteLesson as deleteLessonRemote,
+  deleteStudent as deleteStudentRemote,
+  flushQueue,
+  importAll,
+  loadAll,
+  saveLessons,
+  saveSettings as saveSettingsRemote,
+  saveStudent as saveStudentRemote,
+  updateLesson as updateLessonRemote,
+} from './data/repository.js';
+import {
+  applyDeleteLesson,
+  applyDeleteStudent,
+  applyLessonPatch,
+  applySaveLessons,
+  applySaveStudent,
+} from './data/operations.js';
 
 const LESSON_FIELDS = ['studentIds', 'date', 'start', 'duration', 'topic', 'homework', 'answers', 'comment', 'format', 'link', 'attendance', 'paid'];
 const STUDENT_FIELDS = ['name', 'parentName', 'phone', 'messenger', 'grade', 'note'];
@@ -90,7 +108,9 @@ function initialTab() {
 }
 
 export default function App({ session, onLogout } = {}) {
-  const [state, setState] = useState(loadState);
+  const [initialState] = useState(() => readCache());
+  const [state, setState] = useState(() => initialState || emptyState());
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(initialTab);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [draft, setDraft] = useState(null);
@@ -101,9 +121,53 @@ export default function App({ session, onLogout } = {}) {
   const [jsonExport, setJsonExport] = useState(null);
   const fileRef = useRef(null);
 
+  // Локальный кэш обновляется сразу: он же служит данными без сети.
   useEffect(() => {
-    saveState(state);
+    writeCache(state);
   }, [state]);
+
+  // Загрузка с сервера, отправка очереди и обновление после возврата связи.
+  useEffect(() => {
+    let alive = true;
+
+    async function boot() {
+      setLoading(true);
+      try {
+        await flushQueue();
+        const result = await loadAll({ userId: session?.id });
+        if (!alive) return;
+        if (result.state) setState(result.state);
+        if (result.offline && !result.state) {
+          toast('Нет связи с сервером: данные не загружены');
+        }
+        if (!result.ok && result.error) toast(result.error);
+      } catch {
+        if (alive) toast('Не удалось загрузить данные. Проверьте связь с сервером.');
+      } finally {
+        if (alive) setLoading(false);
+      }
+    }
+
+    async function handleOnline() {
+      try {
+        const flushed = await flushQueue();
+        const result = await loadAll({ userId: session?.id });
+        if (!alive) return;
+        if (result.state) setState(result.state);
+        if (flushed.processed) toast('Связь вернулась: изменения отправлены');
+        if (!result.ok && result.error) toast(result.error);
+      } catch {
+        // Повторим при следующем событии online или перезагрузке.
+      }
+    }
+
+    boot();
+    window.addEventListener('online', handleOnline);
+    return () => {
+      alive = false;
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [session?.id]);
 
   useEffect(() => {
     saveDrafts(drafts);
@@ -340,7 +404,7 @@ export default function App({ session, onLogout } = {}) {
     return null;
   }
 
-  function handleSaveLesson(lesson, repeatCount) {
+  async function handleSaveLesson(lesson, repeatCount) {
     const studentIds = lesson.studentIds || [];
     if (!studentIds.length) return 'Выберите хотя бы одного ученика.';
 
@@ -360,18 +424,22 @@ export default function App({ session, onLogout } = {}) {
     const groupId = base.repeatGroupId || (dates.length > 1 ? base.id : null);
     // Копии серии не наследуют тему, домашку, ответы, комментарий, посещение и оплату.
     const emptyCopy = { ...base, topic: '', homework: '', answers: '', comment: '', attendance: '', paid: false };
+    // id копий детерминированы: повторная попытка после ошибки не создаёт дублей.
+    const created = dates.map((date, index) => (index === 0
+      ? { ...base, date, repeatGroupId: groupId }
+      : { ...emptyCopy, id: `${base.id}~${index}`, date, repeatGroupId: groupId }));
 
-    setState((prev) => {
-      const rest = prev.lessons.filter((item) => item.id !== base.id);
-      const created = dates.map((date, index) => (index === 0
-        ? { ...base, date, repeatGroupId: groupId }
-        : { ...emptyCopy, id: uid(), date, repeatGroupId: groupId }));
-      return { ...prev, lessons: [...rest, ...created] };
-    });
+    const result = await saveLessons(created);
+    if (!result.ok) return result.error;
+
+    if (result.state) setState(result.state);
+    else setState((prev) => applySaveLessons(prev, created));
 
     removeDraft('lesson', lesson.id);
     setDraft(null);
-    if (dates.length > 1) {
+    if (result.queued) {
+      toast('Сохранено на устройстве — отправим при появлении связи');
+    } else if (dates.length > 1) {
       toast(`Сохранено. Занятий в серии: ${dates.length}`);
     } else {
       toast('Занятие сохранено');
@@ -391,33 +459,52 @@ export default function App({ session, onLogout } = {}) {
         ? `Будут удалены все ${seriesSize} занятий этой серии.`
         : `Занятие «${lesson.topic || 'без темы'}» (${formatDateHuman(lesson.date)}) будет удалено.`,
       confirmLabel: 'Удалить',
-      onConfirm: () => {
-        setState((prev) => ({
-          ...prev,
-          lessons: wholeSeries
-            ? prev.lessons.filter((item) => item.repeatGroupId !== lesson.repeatGroupId)
-            : prev.lessons.filter((item) => item.id !== lesson.id),
-        }));
+      onConfirm: async () => {
+        const seriesId = wholeSeries ? lesson.repeatGroupId : null;
+        const result = await deleteLessonRemote(lesson.id, seriesId);
+        if (!result.ok) {
+          toast(`Не удалось удалить: ${result.error}`);
+          return;
+        }
+        if (result.state) setState(result.state);
+        else setState((prev) => applyDeleteLesson(prev, lesson.id, seriesId));
         removeDraft('lesson', lesson.id);
         setConfirm(null);
         setDraft(null);
-        toast('Удалено');
+        toast(result.queued ? 'Удалено на устройстве — отправим при связи' : 'Удалено');
       },
     });
   }
 
-  function patchLesson(lessonId, patch) {
-    setState((prev) => ({
-      ...prev,
-      lessons: prev.lessons.map((item) => (item.id === lessonId ? { ...item, ...patch } : item)),
-    }));
+  function patchLessonLocally(lessonId, patch) {
+    setState((prev) => applyLessonPatch(prev, lessonId, patch));
   }
+
+  // Быстрые отметки: интерфейс реагирует сразу, сервер подтверждает.
+  // При отказе возвращаем прежние значения и показываем ошибку.
+  function commitLessonPatch(lesson, patch) {
+    patchLessonLocally(lesson.id, patch);
+    updateLessonRemote(lesson.id, patch).then((result) => {
+      if (!result.ok) {
+        patchLessonLocally(lesson.id, {
+          attendance: lesson.attendance || '',
+          paid: Boolean(lesson.paid),
+          date: lesson.date,
+          start: lesson.start,
+        });
+        toast(`Не сохранено: ${result.error}`);
+      } else if (result.state) {
+        setState(result.state);
+      }
+    });
+  }
+
   function handleSetAttendance(lesson, value) {
-    patchLesson(lesson.id, { attendance: value });
+    commitLessonPatch(lesson, { attendance: value });
   }
 
   function handleTogglePaid(lesson) {
-    patchLesson(lesson.id, { paid: !lesson.paid });
+    commitLessonPatch(lesson, { paid: !lesson.paid });
   }
 
   function handleMoveLesson(lessonId, date, start) {
@@ -452,13 +539,23 @@ export default function App({ session, onLogout } = {}) {
       )));
     }
     if (!openEntry && !storedDraft && saved) {
-      patchLesson(lessonId, { date, start });
+      patchLessonLocally(lessonId, { date, start });
+      updateLessonRemote(lessonId, { date, start }).then((result) => {
+        if (!result.ok) {
+          patchLessonLocally(lessonId, { date: saved.date, start: saved.start });
+          toast(`Не сохранено: ${result.error}`);
+          return;
+        }
+        if (result.state) setState(result.state);
+        toast(`Перенесено на ${formatDateHuman(date)}, ${minutesToTime(start)}`);
+      });
+      return;
     }
 
     toast(`Перенесено на ${formatDateHuman(date)}, ${minutesToTime(start)}`);
   }
 
-  function handleSaveStudent(student) {
+  async function handleSaveStudent(student) {
     if (!student.name.trim()) return 'Укажите имя ученика.';
     const clean = {
       ...student,
@@ -468,15 +565,16 @@ export default function App({ session, onLogout } = {}) {
       messenger: (student.messenger || '').trim(),
       grade: (student.grade || '').trim(),
     };
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.some((item) => item.id === clean.id)
-        ? prev.students.map((item) => (item.id === clean.id ? clean : item))
-        : [...prev.students, clean],
-    }));
+
+    const result = await saveStudentRemote(clean);
+    if (!result.ok) return result.error;
+
+    if (result.state) setState(result.state);
+    else setState((prev) => applySaveStudent(prev, clean));
+
     removeDraft('student', clean.id);
     setStudentPanel(null);
-    toast('Ученик сохранён');
+    toast(result.queued ? 'Сохранено на устройстве — отправим при связи' : 'Ученик сохранён');
     return null;
   }
 
@@ -491,23 +589,14 @@ export default function App({ session, onLogout } = {}) {
       title: 'Удалить ученика?',
       message: `«${student.name}» будет удалён из справочника.${details}`,
       confirmLabel: 'Удалить',
-      onConfirm: () => {
-        setState((prev) => ({
-          ...prev,
-          students: prev.students.filter((item) => item.id !== student.id),
-          lessons: prev.lessons
-            .filter((lesson) => {
-              const ids = lesson.studentIds || [];
-              return !(ids.length === 1 && ids.includes(student.id));
-            })
-            .map((lesson) => {
-              const ids = lesson.studentIds || [];
-              if (ids.length > 1 && ids.includes(student.id)) {
-                return { ...lesson, studentIds: ids.filter((id) => id !== student.id) };
-              }
-              return lesson;
-            }),
-        }));
+      onConfirm: async () => {
+        const result = await deleteStudentRemote(student.id);
+        if (!result.ok) {
+          toast(`Не удалось удалить: ${result.error}`);
+          return;
+        }
+        if (result.state) setState(result.state);
+        else setState((prev) => applyDeleteStudent(prev, student.id));
         setDrafts((prev) => prev
           .filter((item) => !(item.type === 'student' && item.student.id === student.id))
           .map((item) => {
@@ -524,7 +613,7 @@ export default function App({ session, onLogout } = {}) {
     return null;
   }
 
-  function handleQuickAddStudent(data) {
+  async function handleQuickAddStudent(data) {
     const student = {
       ...blankStudent(),
       name: data.name.trim(),
@@ -532,8 +621,11 @@ export default function App({ session, onLogout } = {}) {
       phone: (data.phone || '').trim(),
       grade: (data.grade || '').trim(),
     };
-    setState((prev) => ({ ...prev, students: [...prev.students, student] }));
-    return student;
+    const result = await saveStudentRemote(student);
+    if (!result.ok) return { ok: false, error: result.error };
+    if (result.state) setState(result.state);
+    else setState((prev) => applySaveStudent(prev, student));
+    return { ok: true, student };
   }
 
   async function handleCopyJson() {
@@ -573,8 +665,13 @@ export default function App({ session, onLogout } = {}) {
         title: 'Заменить данные?',
         message: `В файле ${data.students.length} учеников и ${data.lessons.length} занятий. Текущие данные будут заменены.`,
         confirmLabel: 'Импортировать',
-        onConfirm: () => {
-          setState(data);
+        onConfirm: async () => {
+          const result = await importAll(data);
+          if (!result.ok) {
+            toast(`Импорт не выполнен: ${result.error}`);
+            return;
+          }
+          setState(result.state || data);
           setDraft(null);
           setStudentPanel(null);
           setConfirm(null);
@@ -594,6 +691,26 @@ export default function App({ session, onLogout } = {}) {
       .filter((lesson) => (lesson.studentIds || []).includes(panelStudent.id))
       .sort((a, b) => (a.date === b.date ? a.start - b.start : a.date < b.date ? -1 : 1))
     : [];
+
+  if (loading && !initialState) {
+    return (
+      <div className="auth">
+        <header className="auth-topbar">
+          <div className="brand">Кабинет репетитора</div>
+        </header>
+        <main className="auth-main">
+          <section className="auth-card">
+            <div className="auth-head">
+              <div>
+                <h1 className="auth-title">Загрузка данных…</h1>
+                <p className="auth-sub">Получаем кабинет из Supabase</p>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -628,7 +745,6 @@ export default function App({ session, onLogout } = {}) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="account-trigger" aria-label="Меню аккаунта">
                 <span className="account-name">{session.name}</span>
-                <span className="account-demo">демо</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[220px]">
@@ -652,7 +768,18 @@ export default function App({ session, onLogout } = {}) {
               studentsById={studentsById}
               settings={state.settings}
               focusLessonId={focusLessonId}
-              onChangeSettings={(settings) => setState((prev) => ({ ...prev, settings }))}
+              onChangeSettings={(settings) => {
+                const previous = state.settings;
+                setState((prev) => ({ ...prev, settings }));
+                saveSettingsRemote(settings).then((result) => {
+                  if (!result.ok) {
+                    setState((prev) => ({ ...prev, settings: previous }));
+                    toast(`Не сохранено: ${result.error}`);
+                  } else if (result.state) {
+                    setState(result.state);
+                  }
+                });
+              }}
               onPrev={() => setWeekStart((value) => addWeeks(value, -1))}
               onNext={() => setWeekStart((value) => addWeeks(value, 1))}
               onToday={() => setWeekStart(startOfWeek(new Date()))}

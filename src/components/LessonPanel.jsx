@@ -34,6 +34,8 @@ export default function LessonPanel({
   const [repeatOn, setRepeatOn] = useState(false);
   const [repeatCount, setRepeatCount] = useState(4);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
   const [quick, setQuick] = useState(null);
   const [quickError, setQuickError] = useState('');
 
@@ -61,26 +63,47 @@ export default function LessonPanel({
     update('studentIds', [...ids]);
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     if (event) event.preventDefault();
     if (!canSave) {
       setError('Выберите хотя бы одного ученика.');
       return;
     }
-    const message = onSave(lesson, repeatOn ? Number(repeatCount) : 1);
-    if (message) setError(message);
+    if (saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      const message = await onSave(lesson, repeatOn ? Number(repeatCount) : 1);
+      if (message) setError(message);
+    } catch {
+      setError('Нет связи с сервером. Введённые значения остались в панели — повторите попытку.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleQuickAdd(event) {
+  async function handleQuickAdd(event) {
     event.preventDefault();
     if (!quick.name.trim()) {
       setQuickError('Укажите имя ученика');
       return;
     }
-    const student = onQuickAddStudent(quick);
-    update('studentIds', [...selectedIds, student.id]);
-    setQuick(null);
+    if (quickSaving) return;
+    setQuickSaving(true);
     setQuickError('');
+    try {
+      const result = await onQuickAddStudent(quick);
+      if (!result.ok) {
+        setQuickError(result.error);
+        return;
+      }
+      update('studentIds', [...selectedIds, result.student.id]);
+      setQuick(null);
+    } catch {
+      setQuickError('Нет связи с сервером. Повторите попытку.');
+    } finally {
+      setQuickSaving(false);
+    }
   }
 
   return (
@@ -304,7 +327,9 @@ export default function LessonPanel({
       </form>
 
       <div className="panel-foot">
-        <Button variant="primary" onClick={handleSubmit} disabled={!canSave}>Сохранить</Button>
+        <Button variant="primary" onClick={handleSubmit} disabled={!canSave || saving}>
+          {saving ? 'Сохраняем…' : 'Сохранить'}
+        </Button>
         {mode === 'edit' ? (
           <Button variant="destructive" onClick={() => onDelete(lesson, false)}>Удалить</Button>
         ) : null}

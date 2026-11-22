@@ -16,6 +16,7 @@ const STATUS_LABEL = {
 
 export default function StudentPanel({ mode, student, lessons, onChange, onClose, onSave, onDelete, onOpenLesson }) {
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const now = useNow();
   const form = student;
 
@@ -24,10 +25,23 @@ export default function StudentPanel({ mode, student, lessons, onChange, onClose
     setError('');
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     if (event) event.preventDefault();
-    const message = onSave(form);
-    if (message) setError(message);
+    if (!form.name.trim()) {
+      setError('Укажите имя ученика.');
+      return;
+    }
+    if (saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      const message = await onSave(form);
+      if (message) setError(message);
+    } catch {
+      setError('Нет связи с сервером. Введённые значения остались в панели — повторите попытку.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   const canSave = Boolean(form.name.trim());
@@ -119,8 +133,8 @@ export default function StudentPanel({ mode, student, lessons, onChange, onClose
       </form>
 
       <div className="panel-foot">
-        <Button variant="primary" disabled={!canSave} onClick={handleSubmit}>
-          Сохранить
+        <Button variant="primary" disabled={!canSave || saving} onClick={handleSubmit}>
+          {saving ? 'Сохраняем…' : 'Сохранить'}
         </Button>
         {mode === 'edit' ? (
           <Button variant="destructive" onClick={() => onDelete(form)}>Удалить</Button>

@@ -1,38 +1,198 @@
 import { useEffect, useState } from 'react';
 import App from '../App.jsx';
 import LoginPage from './LoginPage.jsx';
-import { clearMockSession, loadMockSession, saveMockSession } from '../lib/mockAuth.js';
+import {
+  isSessionExpired,
+  isSupabaseConfigured,
+  loadProfile,
+  onAuthChange,
+  restoreSession,
+  sendResetEmail,
+  signIn,
+  signOut,
+  signUp,
+  updatePassword,
+} from '../lib/auth.js';
+import { clearCache, prepareBrowserForUser } from '../data/cache.js';
 
 export default function AuthGate() {
-  const [auth, setAuth] = useState(() => loadMockSession());
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (!auth.session) return undefined;
+    let alive = true;
 
-    const timer = setInterval(() => {
-      if (Date.now() >= Number(auth.session.expiresAt)) {
-        clearMockSession();
-        setAuth({ session: null, expired: true });
+    (async () => {
+      const restored = await restoreSession();
+      if (!alive) return;
+      if (restored.expired) setNotice('Сессия истекла. Войдите снова.');
+      if (restored.session) {
+        prepareBrowserForUser(restored.session.user.id);
+        const profile = await loadProfile(restored.session.user);
+        if (!alive) return;
+        setSession({
+          id: restored.session.user.id,
+          email: restored.session.user.email || '',
+          name: profile.name,
+        });
       }
+      setReady(true);
+    })();
+
+    const unsubscribe = onAuthChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovery(true);
+        setReady(true);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        setSession(null);
+        setRecovery(false);
+        return;
+      }
+      if (event === 'SIGNED_IN' && nextSession) {
+        prepareBrowserForUser(nextSession.user.id);
+        loadProfile(nextSession.user).then((profile) => {
+          setSession({
+            id: nextSession.user.id,
+            email: nextSession.user.email || '',
+            name: profile.name,
+          });
+        }).catch(() => {});
+      }
+    });
+
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    const timer = setInterval(async () => {
+      if (!isSessionExpired()) return;
+      await signOut();
+      clearCache();
+      setSession(null);
+      setNotice('Сессия истекла. Войдите снова.');
     }, 60 * 1000);
-
     return () => clearInterval(timer);
-  }, [auth.session]);
+  }, [session]);
 
-  function handleLogin(session, remember) {
-    if (!saveMockSession(session, remember)) return false;
-    setAuth({ session, expired: false });
-    return true;
+  async function handleLogin(email, password, remember) {
+    const result = await signIn(email, password, remember);
+    if (!result.ok) return result;
+    prepareBrowserForUser(result.user.id);
+    const profile = await loadProfile(result.user);
+    setNotice('');
+    setSession({
+      id: result.user.id,
+      email: result.user.email || email,
+      name: profile.name,
+    });
+    return { ok: true };
   }
 
-  function handleLogout() {
-    clearMockSession();
-    setAuth({ session: null, expired: false });
+  async function handleSignUp(email, password, name) {
+    const result = await signUp(email, password, name);
+    if (!result.ok) return result;
+    if (result.needsConfirmation) return result;
+    if (result.user) {
+      prepareBrowserForUser(result.user.id);
+      const profile = await loadProfile(result.user);
+      setSession({
+        id: result.user.id,
+        email: result.user.email || email,
+        name: profile.name,
+      });
+    }
+    return { ok: true };
   }
 
-  if (!auth.session) {
-    return <LoginPage onLogin={handleLogin} expired={auth.expired} />;
+  async function handleUpdatePassword(password) {
+    const result = await updatePassword(password);
+    if (!result.ok) return result;
+    await signOut();
+    clearCache();
+    setRecovery(false);
+    setSession(null);
+    setNotice('Пароль обновлён. Войдите с новым паролем.');
+    return { ok: true };
   }
 
-  return <App session={auth.session} onLogout={handleLogout} />;
+  async function handleLogout() {
+    await signOut();
+    clearCache();
+    setSession(null);
+    setRecovery(false);
+    setNotice('');
+  }
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="auth">
+        <header className="auth-topbar">
+          <div className="brand">Кабинет репетитора</div>
+        </header>
+        <main className="auth-main">
+          <section className="auth-card">
+            <div className="auth-head">
+              <div>
+                <h1 className="auth-title">Нужна настройка</h1>
+                <p className="auth-sub">Приложение не видит ключи Supabase.</p>
+              </div>
+            </div>
+            <div className="auth-notice">
+              Скопируйте <code>.env.example</code> в <code>.env.local</code> и заполните
+              {' '}<code>VITE_SUPABASE_URL</code> и <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>,
+              затем перезапустите <code>start.cmd</code>.
+            </div>
+            <div className="auth-warning">
+              Подробности — в <code>supabase/README.md</code> и <code>SUPABASE_PLAN.md</code>.
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (!ready) {
+    return (
+      <div className="auth">
+        <header className="auth-topbar">
+          <div className="brand">Кабинет репетитора</div>
+        </header>
+        <main className="auth-main">
+          <section className="auth-card">
+            <div className="auth-head">
+              <div>
+                <h1 className="auth-title">Кабинет репетитора</h1>
+                <p className="auth-sub">Проверяем сессию…</p>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (recovery) {
+    return <LoginPage recovery onUpdatePassword={handleUpdatePassword} />;
+  }
+
+  if (!session) {
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        onSignUp={handleSignUp}
+        onReset={sendResetEmail}
+        notice={notice}
+      />
+    );
+  }
+
+  return <App session={session} onLogout={handleLogout} />;
 }

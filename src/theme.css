@@ -1705,6 +1705,19 @@ textarea {
   text-underline-offset: 3px;
 }
 
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 2px;
+}
+
+.auth-notice code,
+.auth-warning code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+}
+
 .auth-field-error {
   color: var(--danger);
   font-size: 12px;
