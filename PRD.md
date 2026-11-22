@@ -9,6 +9,7 @@
 - **Стек:** React 19 + Vite 8, JavaScript, CSS, localStorage, shadcn/ui (Radix UI + Tailwind CSS v4), Motion 14 (анимации), @dnd-kit/core 6 (перетаскивание), токены DESIGN.md
 - **Архитектура:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **План mock-входа:** [MOCK_AUTH_PLAN.md](MOCK_AUTH_PLAN.md)
+- **План сервера и входа:** [SUPABASE_PLAN.md](SUPABASE_PLAN.md)
 - **Сверка с памятками:** [COURSE_CHECKLIST.md](COURSE_CHECKLIST.md)
 
 ---
@@ -217,6 +218,8 @@
 
 **Резервные копии.** «Экспорт» скачивает `.json` (ученики, занятия, настройки), «Импорт» заменяет данные после подтверждения. «Показать JSON» открывает те же данные без черновиков в окне с кнопкой «Копировать» и полем для ручного копирования — это резервный способ, если браузер блокирует скачивание.
 
+**Сервер (пока не используется).** Схема для Supabase и правила доступа подготовлены в `supabase/migrations/0001_init.sql`, план — в [SUPABASE_PLAN.md](SUPABASE_PLAN.md). Приложение по-прежнему читает и пишет только `localStorage`; демо-вход остаётся имитацией.
+
 ---
 
 ## 7. Технические решения
@@ -241,16 +244,22 @@
 ├─ jsconfig.json         алиас @/* → src/*
 ├─ pnpm-workspace.yaml   nodeLinker: hoisted
 ├─ .gitignore
+├─ .env.example          шаблон переменных Supabase без значений
 ├─ start.cmd             запуск двойным кликом
 ├─ PRD.md                этот документ
 ├─ ARCHITECTURE.md       фактическое устройство приложения
 ├─ MOCK_AUTH_PLAN.md     план и результат демо-входа
+├─ SUPABASE_PLAN.md      план сервера, схема и правила доступа
 ├─ COURSE_CHECKLIST.md   сверка с памятками 3 и 4
 ├─ DESIGN.md             целевая дизайн-система
 ├─ SHADCN_MIGRATION_PLAN.md  план перехода на shadcn/ui
 ├─ AGENTS.md             правила работы с интерфейсом
 ├─ public/
 │  └─ favicon.svg       иконка вкладки
+├─ supabase/
+│  ├─ README.md         как применить миграции
+│  └─ migrations/
+│     └─ 0001_init.sql  схема, RLS, триггеры, импорт
 └─ src/
    ├─ main.jsx           рендер корня
    ├─ App.jsx            состояние, черновики, сценарии, меню аккаунта
@@ -259,6 +268,7 @@
    ├─ lib/date.js        дни, недели, время, константы сетки, «занятие началось»
    ├─ lib/storage.js     localStorage, черновики, экспорт/импорт, миграции
    ├─ lib/mockAuth.js    демо-пользователь и mock-сессия
+   ├─ lib/supabaseClient.js  клиент Supabase (пока не используется)
    ├─ lib/useNow.js      текущее время для долга и подсветки
    └─ components/
       ├─ AuthGate.jsx      проверка сессии: вход или кабинет
