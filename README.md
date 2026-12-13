@@ -72,9 +72,44 @@ DeepSeek Harness, поставит зависимости и поднимет de
 | `pnpm dev` | dev-сервер на `http://127.0.0.1:5173/` |
 | `pnpm build` | production-сборка в `dist/` |
 | `pnpm preview` | предпросмотр собранной версии |
+| `pnpm test` | тесты: модульные и smoke |
 
 `localhost:5173` и `127.0.0.1:5173` — разные хранилища `localStorage`:
 открывайте приложение по тому адресу, где создавали данные.
+
+## Тесты
+
+```bash
+pnpm test
+```
+
+- `tests/unit/*.test.js` — логика дат, нормализация данных, черновики,
+  очередь офлайн-операций и репозиторий с подменённым Supabase.
+- `tests/smoke/app.test.jsx` — сценарии в jsdom на настоящих компонентах:
+  создание занятия из сетки и его появление на карточке, запрет сохранения
+  без ученика, отказ создавать занятие вне рабочих часов, открытие панели
+  по карточке.
+
+Тесты идут в одном потоке (`pool: 'threads'`): в песочнице Windows запуск
+дочерних процессов запрещён. Браузер для них не нужен.
+
+## Публикация
+
+Сборка и публикация автоматизированы в GitHub Actions
+(`.github/workflows/ci.yml`): на каждый push в `main` запускаются тесты,
+собирается `dist/` и выкладывается на GitHub Pages, после публикации
+smoke-проверка открывает адрес и убеждается, что страница и бандл отвечают.
+
+Чтобы включить публикацию в своём форке:
+
+1. Settings → Secrets and variables → Actions: добавьте `VITE_SUPABASE_URL`
+   и `VITE_SUPABASE_PUBLISHABLE_KEY`.
+2. Settings → Pages → Source: **GitHub Actions**.
+3. В Supabase → Authentication → URL Configuration добавьте адрес страницы
+   (`https://<пользователь>.github.io/<репозиторий>/`) в Site URL и
+   Redirect URLs.
+
+Адрес этой версии: <https://notdangulya.github.io/Tutor-Cabinet/>.
 
 ## Структура
 
