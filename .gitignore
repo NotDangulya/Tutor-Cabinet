@@ -10,6 +10,10 @@ dist-ssr/
 .dsh-tmp/
 *.tsbuildinfo
 
+# Архивы для сдачи: в репозитории живёт только docs.zip
+*.zip
+!docs.zip
+
 # Локальное окружение и секреты
 .env
 .env.*

@@ -10,7 +10,19 @@ export default defineConfig({
     host: '127.0.0.1',
     open: false,
     watch: {
-      ignored: ['**/.pnpm-store/**', '**/.dsh-tmp/**', '**/dist/**'],
+      // На Windows watcher иногда пропускает атомарную перезапись файлов
+      // (редактор пишет во временную папку и делает rename), из-за чего
+      // dev-сервер отдаёт старый модуль. Polling делает HMR предсказуемым.
+      usePolling: true,
+      interval: 300,
+      ignored: [
+        '**/.pnpm-store/**',
+        '**/.dsh-tmp/**',
+        '**/dist/**',
+        // Временные папки атомарной записи: без игнора watcher падает с EBUSY.
+        '**/.*.tmpdir/**',
+        '**/*.tmpdir/**',
+      ],
     },
   },
   resolve: {
