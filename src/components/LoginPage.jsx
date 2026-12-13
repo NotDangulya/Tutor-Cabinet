@@ -1,10 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from './ui/button.jsx';
 import { Checkbox } from './ui/checkbox.jsx';
 import { Input } from './ui/input.jsx';
 import { Label } from './ui/label.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor">
+      <path d="M21.35 11.1h-9.17v2.73h5.27c-.23 1.4-1.65 4.12-5.27 4.12-3.17 0-5.76-2.62-5.76-5.86s2.59-5.86 5.76-5.86c1.81 0 3.02.77 3.71 1.44l2.53-2.45C16.79 3.6 14.67 2.7 12.18 2.7 7.13 2.7 3.05 6.8 3.05 11.9s4.08 9.2 9.13 9.2c5.27 0 8.76-3.7 8.76-8.92 0-.6-.07-1.06-.15-1.52z" />
+    </svg>
+  );
+}
 
 function titleFor(mode) {
   if (mode === 'signup') return 'Регистрация';
@@ -24,6 +32,8 @@ export default function LoginPage({
   onLogin,
   onSignUp,
   onReset,
+  onResend,
+  onGoogle,
   onUpdatePassword,
   recovery = false,
   notice = '',
@@ -39,8 +49,24 @@ export default function LoginPage({
   const [formError, setFormError] = useState('');
   const [info, setInfo] = useState(notice);
   const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [resendAvailable, setResendAvailable] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [googleRedirecting, setGoogleRedirecting] = useState(false);
 
   const isRecovery = recovery || mode === 'recovery';
+
+  useEffect(() => {
+    if (!cooldown) return undefined;
+    const timer = setInterval(() => {
+      setCooldown((value) => (value <= 1 ? 0 : value - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
+  function applyLimit(result) {
+    if (result && result.retryAfter) setCooldown(result.retryAfter);
+  }
 
   function clearMessages() {
     setErrors({});
@@ -52,6 +78,7 @@ export default function LoginPage({
     clearMessages();
     setPassword('');
     setPassword2('');
+    setResendAvailable(false);
     setMode(next);
   }
 
@@ -77,7 +104,7 @@ export default function LoginPage({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || cooldown > 0) return;
 
     const nextErrors = validate();
     if (Object.keys(nextErrors).length) {
@@ -89,6 +116,7 @@ export default function LoginPage({
     setErrors({});
     setFormError('');
     setInfo('');
+    setResendAvailable(false);
     setSubmitting(true);
 
     try {
@@ -100,7 +128,11 @@ export default function LoginPage({
 
       if (mode === 'login') {
         const result = await onLogin(email.trim(), password, remember);
-        if (!result.ok) setFormError(result.error);
+        if (!result.ok) {
+          setFormError(result.error);
+          setResendAvailable(/подтвержд/i.test(result.error));
+          applyLimit(result);
+        }
         return;
       }
 
@@ -108,6 +140,7 @@ export default function LoginPage({
         const result = await onSignUp(email.trim(), password, name.trim());
         if (!result.ok) {
           setFormError(result.error);
+          applyLimit(result);
         } else if (result.notice) {
           setInfo(result.notice);
           setPassword('');
@@ -118,8 +151,12 @@ export default function LoginPage({
 
       if (mode === 'reset') {
         const result = await onReset(email.trim());
-        if (!result.ok) setFormError(result.error);
-        else setInfo(result.notice);
+        if (!result.ok) {
+          setFormError(result.error);
+          applyLimit(result);
+        } else {
+          setInfo(result.notice);
+        }
       }
     } catch {
       setFormError('Нет связи с сервером. Проверьте интернет и повторите попытку.');
@@ -128,15 +165,55 @@ export default function LoginPage({
     }
   }
 
+  async function handleGoogle() {
+    if (!onGoogle || googleRedirecting || submitting || cooldown > 0) return;
+    setFormError('');
+    setInfo('');
+    setGoogleRedirecting(true);
+    try {
+      const result = await onGoogle(remember);
+      if (result && !result.ok) {
+        setFormError(result.error);
+        applyLimit(result);
+        setGoogleRedirecting(false);
+      }
+    } catch {
+      setFormError('Нет связи с сервером. Проверьте интернет и повторите попытку.');
+      setGoogleRedirecting(false);
+    }
+  }
+
+  async function handleResend() {    if (resending || cooldown > 0) return;
+    setResending(true);
+    setFormError('');
+    setInfo('');
+    try {
+      const result = await onResend(email.trim());
+      if (!result.ok) {
+        setFormError(result.error);
+        applyLimit(result);
+      } else {
+        setInfo(result.notice);
+        setResendAvailable(false);
+      }
+    } catch {
+      setFormError('Нет связи с сервером. Повторите попытку.');
+    } finally {
+      setResending(false);
+    }
+  }
+
   const submitLabel = submitting
     ? 'Подождите…'
-    : isRecovery
-      ? 'Сохранить пароль'
-      : mode === 'signup'
-        ? 'Зарегистрироваться'
-        : mode === 'reset'
-          ? 'Отправить ссылку'
-          : 'Войти';
+    : cooldown > 0
+      ? `Подождите ${cooldown} с`
+      : isRecovery
+        ? 'Сохранить пароль'
+        : mode === 'signup'
+          ? 'Зарегистрироваться'
+          : mode === 'reset'
+            ? 'Отправить ссылку'
+            : 'Войти';
 
   return (
     <div className="auth">
@@ -156,6 +233,22 @@ export default function LoginPage({
           {info ? <div className="auth-notice" role="status">{info}</div> : null}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
+            {mode === 'login' || mode === 'signup' ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="auth-google"
+                  onClick={handleGoogle}
+                  disabled={submitting || googleRedirecting || cooldown > 0}
+                >
+                  <GoogleIcon />
+                  {googleRedirecting ? 'Перенаправляем…' : 'Продолжить с Google'}
+                </Button>
+                <div className="auth-divider" role="separator">или</div>
+              </>
+            ) : null}
+
             {mode === 'signup' ? (
               <div className="field">
                 <Label htmlFor="auth-name">Имя</Label>
@@ -250,7 +343,18 @@ export default function LoginPage({
 
             {formError ? <div className="form-error auth-form-error" role="alert">{formError}</div> : null}
 
-            <Button type="submit" variant="primary" className="auth-submit" disabled={submitting}>
+            {resendAvailable && onResend ? (
+              <button
+                type="button"
+                className="auth-forgot"
+                onClick={handleResend}
+                disabled={resending || cooldown > 0}
+              >
+                {resending ? 'Отправляем…' : 'Отправить письмо подтверждения ещё раз'}
+              </button>
+            ) : null}
+
+            <Button type="submit" variant="primary" className="auth-submit" disabled={submitting || googleRedirecting || cooldown > 0}>
               {submitLabel}
             </Button>
 

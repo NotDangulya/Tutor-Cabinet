@@ -7,8 +7,28 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+export const supabaseUrl = SUPABASE_URL;
+export const supabasePublishableKey = SUPABASE_PUBLISHABLE_KEY;
 
 const REMEMBER_KEY = 'tutor-calendar:auth-remember';
+
+// Ссылку восстановления Supabase обрабатывает при инициализации клиента и
+// может успеть убрать hash до первого рендера React. Запоминаем тип ссылки
+// до создания клиента.
+function readRecoveryLink() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const hash = String(window.location.hash || '').replace(/^#/, '');
+    const hashParams = new URLSearchParams(hash);
+    const searchParams = new URLSearchParams(window.location.search);
+    return hashParams.get('type') === 'recovery'
+      || searchParams.get('type') === 'recovery';
+  } catch {
+    return false;
+  }
+}
+
+export const isRecoveryLink = readRecoveryLink();
 
 export function setRememberPreference(remember) {
   try {

@@ -2,15 +2,20 @@ import { useEffect, useState } from 'react';
 import App from '../App.jsx';
 import LoginPage from './LoginPage.jsx';
 import {
+  consumeOAuthError,
+  ensureSessionExpiry,
   isSessionExpired,
   isSupabaseConfigured,
   loadProfile,
   onAuthChange,
+  resendConfirmation,
   restoreSession,
   sendResetEmail,
   signIn,
+  signInWithGoogle,
   signOut,
   signUp,
+  updateDisplayName,
   updatePassword,
 } from '../lib/auth.js';
 import { clearCache, prepareBrowserForUser } from '../data/cache.js';
@@ -25,11 +30,26 @@ export default function AuthGate() {
     let alive = true;
 
     (async () => {
+      const oauthError = consumeOAuthError();
+      if (oauthError) setNotice(oauthError.message);
+
       const restored = await restoreSession();
       if (!alive) return;
+
+      if (restored.recovery) {
+        setRecovery(true);
+        // Убираем токены из адресной строки: они уже в сессии Supabase.
+        if (typeof window !== 'undefined' && window.location.hash) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+        setReady(true);
+        return;
+      }
+
       if (restored.expired) setNotice('Сессия истекла. Войдите снова.');
       if (restored.session) {
         prepareBrowserForUser(restored.session.user.id);
+        ensureSessionExpiry();
         const profile = await loadProfile(restored.session.user);
         if (!alive) return;
         setSession({
@@ -54,6 +74,7 @@ export default function AuthGate() {
       }
       if (event === 'SIGNED_IN' && nextSession) {
         prepareBrowserForUser(nextSession.user.id);
+        ensureSessionExpiry();
         loadProfile(nextSession.user).then((profile) => {
           setSession({
             id: nextSession.user.id,
@@ -96,8 +117,12 @@ export default function AuthGate() {
     return { ok: true };
   }
 
-  async function handleSignUp(email, password, name) {
-    const result = await signUp(email, password, name);
+  async function handleGoogle(remember) {
+    const result = await signInWithGoogle(remember);
+    return result;
+  }
+
+  async function handleSignUp(email, password, name) {    const result = await signUp(email, password, name);
     if (!result.ok) return result;
     if (result.needsConfirmation) return result;
     if (result.user) {
@@ -129,6 +154,13 @@ export default function AuthGate() {
     setSession(null);
     setRecovery(false);
     setNotice('');
+  }
+
+  async function handleRename(name) {
+    const result = await updateDisplayName(name);
+    if (!result.ok) return result;
+    setSession((prev) => (prev ? { ...prev, name: result.name } : prev));
+    return { ok: true, name: result.name };
   }
 
   if (!isSupabaseConfigured) {
@@ -189,10 +221,12 @@ export default function AuthGate() {
         onLogin={handleLogin}
         onSignUp={handleSignUp}
         onReset={sendResetEmail}
+        onResend={resendConfirmation}
+        onGoogle={handleGoogle}
         notice={notice}
       />
     );
   }
 
-  return <App session={session} onLogout={handleLogout} />;
+  return <App session={session} onLogout={handleLogout} onRename={handleRename} />;
 }
