@@ -110,6 +110,8 @@ smoke-проверка открывает адрес и убеждается, ч
    Redirect URLs.
 
 Адрес этой версии: <https://notdangulya.github.io/Tutor-Cabinet/>.
+Прогон проверок и публикации:
+<https://github.com/NotDangulya/Tutor-Cabinet/actions/runs/49122117502>.
 
 ## Структура
 

@@ -292,3 +292,31 @@ repository.saveLessons(created)
 | Даты и время | `src/lib/date.js` |
 | Схема, RLS, RPC | `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_save_lesson.sql` |
 | Токены и стили | `src/theme.css`, `src/styles.css` |
+
+## 13. Публикация и автоматические проверки
+
+| Что | Где |
+|---|---|
+| Опубликованное приложение | <https://notdangulya.github.io/Tutor-Cabinet/> |
+| Исходный код | <https://github.com/NotDangulya/Tutor-Cabinet> |
+| Workflow | `.github/workflows/ci.yml` |
+| Тесты | `tests/unit/*.test.js`, `tests/smoke/app.test.jsx` |
+
+Порядок в CI: установка зависимостей → `pnpm test` (40 тестов) → `pnpm build`
+с `VITE_BASE=/<репозиторий>/` → выгрузка `dist` в GitHub Pages → smoke-проверка
+опубликованного адреса (страница отдаёт HTML с `id="root"`, файл бандла
+скачивается).
+
+Ключи Supabase приходят в сборку из секретов репозитория
+(`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`). В бандл попадает только
+publishable-ключ: он публичен по замыслу, доступ к данным закрывают правила RLS.
+`service_role` в проекте не используется.
+
+Проверено вручную на опубликованной версии: вход по email и паролю, создание
+занятия, сохранение после перезагрузки, изоляция данных — второй аккаунт видит
+пустой кабинет.
+
+Адрес приложения добавлен в Supabase → Authentication → URL Configuration,
+поэтому письма подтверждения и восстановления пароля ведут на опубликованную
+версию, а не на localhost.
+
