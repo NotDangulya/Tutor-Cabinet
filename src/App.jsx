@@ -33,7 +33,8 @@ import {
   DialogTitle,
 } from './components/ui/dialog.jsx';
 import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs.jsx';
-import { Textarea } from './components/ui/textarea.jsx';
+import { Label } from './components/ui/label.jsx';
+import { Input } from './components/ui/input.jsx';
 import { Toaster } from './components/ui/sonner.jsx';
 import { toast } from 'sonner';
 import { addDays, addWeeks, formatDateHuman, minutesToTime, parseYmd, startOfWeek, ymd } from './lib/date.js';
@@ -44,7 +45,6 @@ import {
   loadDrafts,
   parseImport,
   saveDrafts,
-  serializeState,
   uid,
 } from './lib/storage.js';
 import { readCache, writeCache } from './data/cache.js';
@@ -107,7 +107,7 @@ function initialTab() {
   return ['calendar', 'students'].includes(requested) ? requested : 'calendar';
 }
 
-export default function App({ session, onLogout } = {}) {
+export default function App({ session, onLogout, onRename } = {}) {
   const [initialState] = useState(() => readCache());
   const [state, setState] = useState(() => initialState || emptyState());
   const [loading, setLoading] = useState(true);
@@ -118,7 +118,7 @@ export default function App({ session, onLogout } = {}) {
   const [drafts, setDrafts] = useState(() => loadDrafts());
   const [focusLessonId, setFocusLessonId] = useState(null);
   const [confirm, setConfirm] = useState(null);
-  const [jsonExport, setJsonExport] = useState(null);
+  const [rename, setRename] = useState(null);
   const fileRef = useRef(null);
 
   // Локальный кэш обновляется сразу: он же служит данными без сети.
@@ -628,30 +628,47 @@ export default function App({ session, onLogout } = {}) {
     return { ok: true, student };
   }
 
-  async function handleCopyJson() {
-    if (!jsonExport) return;
+  function openRename() {
+    const fallback = session?.email ? String(session.email).split('@')[0] : '';
+    setRename({ name: (session?.name || fallback || '').trim(), saving: false, error: '' });
+  }
+
+  async function handleRenameSubmit(event) {
+    if (event) event.preventDefault();
+    if (!rename) return;
+    if (typeof onRename !== 'function') {
+      setRename((prev) => ({
+        ...prev,
+        saving: false,
+        error: 'Смена имени недоступна: обновите страницу и попробуйте снова.',
+      }));
+      return;
+    }
+    const value = rename.name.trim().replace(/\s+/g, ' ');
+    if (!value) {
+      setRename((prev) => ({ ...prev, error: 'Укажите имя.' }));
+      return;
+    }
+    if (value.length > 40) {
+      setRename((prev) => ({ ...prev, error: 'Имя длиннее 40 символов.' }));
+      return;
+    }
+    if (rename.saving) return;
+    setRename((prev) => ({ ...prev, saving: true, error: '' }));
     try {
-      await navigator.clipboard.writeText(jsonExport);
-      toast('JSON скопирован');
-    } catch {
-      const area = document.querySelector('.json-export-text');
-      let selected = false;
-      if (area) {
-        area.focus();
-        area.select();
-        selected = true;
-        try {
-          if (document.execCommand('copy')) {
-            toast('JSON скопирован');
-            return;
-          }
-        } catch {
-          // Ниже покажем ручную подсказку.
-        }
+      const result = await onRename(value);
+      if (!result || !result.ok) {
+        setRename((prev) => ({
+          ...prev,
+          saving: false,
+          error: (result && result.error) || 'Не удалось сохранить имя.',
+        }));
+        return;
       }
-      toast(selected
-        ? 'Текст выделен. Нажмите Ctrl+C, чтобы скопировать.'
-        : 'Не удалось скопировать. Выделите текст и скопируйте вручную.');
+      setRename(null);
+      toast('Имя обновлено');
+    } catch {
+      setRename((prev) => ({ ...prev, saving: false, error: 'Нет связи с сервером. Повторите попытку.' }));
     }
   }
 
@@ -731,7 +748,6 @@ export default function App({ session, onLogout } = {}) {
         </nav>
         <div className="spacer" />
         <Button variant="ghost" onClick={() => downloadJson(state)}>Экспорт</Button>
-        <Button variant="ghost" onClick={() => setJsonExport(serializeState(state))}>Показать JSON</Button>
         <Button variant="ghost" onClick={() => fileRef.current && fileRef.current.click()}>Импорт</Button>
         <input
           ref={fileRef}
@@ -753,7 +769,21 @@ export default function App({ session, onLogout } = {}) {
                 <div className="account-email">{session.email}</div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onLogout}>Выйти</DropdownMenuItem>
+              <DropdownMenuItem onSelect={openRename}>Изменить имя</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => setConfirm({
+                  title: 'Выйти из аккаунта?',
+                  message: 'Данные останутся в Supabase, а черновики — в этом браузере. Для следующего входа понадобится email и пароль.',
+                  confirmLabel: 'Выйти',
+                  onConfirm: async () => {
+                    setConfirm(null);
+                    await onLogout();
+                  },
+                })}
+              >
+                Выйти
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -849,28 +879,40 @@ export default function App({ session, onLogout } = {}) {
         </AlertDialog>
       ) : null}
 
-      <Dialog open={Boolean(jsonExport)} onOpenChange={(open) => { if (!open) setJsonExport(null); }}>
-        <DialogContent className="max-w-[720px] json-export-dialog">
-          <DialogHeader>
-            <DialogTitle>JSON для копирования</DialogTitle>
-            <DialogDescription>
-              Если скачивание файла заблокировано, скопируйте текст вручную. Черновики в этот JSON не входят.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            readOnly
-            spellCheck={false}
-            className="json-export-text"
-            value={jsonExport || ''}
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <DialogFooter>
-            <Button variant="secondary" onClick={handleCopyJson}>Копировать</Button>
-            <Button variant="primary" onClick={() => downloadJson(state)}>Скачать файл</Button>
-            <DialogClose asChild>
-              <Button variant="ghost">Закрыть</Button>
-            </DialogClose>
-          </DialogFooter>
+      <Dialog open={Boolean(rename)} onOpenChange={(open) => { if (!open) setRename(null); }}>
+        <DialogContent className="max-w-[420px]">
+          <form className="rename-form" onSubmit={handleRenameSubmit}>
+            <DialogHeader>
+              <DialogTitle>Имя в кабинете</DialogTitle>
+              <DialogDescription>
+                Показывается в шапке и меню аккаунта. Сохраняется в Supabase.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="field">
+              <Label htmlFor="account-rename">Имя</Label>
+              <Input
+                id="account-rename"
+                type="text"
+                maxLength={40}
+                autoFocus
+                value={rename ? rename.name : ''}
+                onChange={(event) => setRename((prev) => ({ ...prev, name: event.target.value, error: '' }))}
+              />
+              {rename && rename.error ? <div className="form-error">{rename.error}</div> : null}
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="ghost" type="button">Отмена</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={!rename || rename.saving || !rename.name.trim()}
+              >
+                {rename && rename.saving ? 'Сохраняем…' : 'Сохранить'}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
