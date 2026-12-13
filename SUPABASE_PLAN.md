@@ -81,8 +81,8 @@ Dashboard — это платформенный уровень, политика
 
 ## 5. Вход
 
-- `signInWithPassword`, `signUp`, `resetPasswordForEmail`, `signOut`,
-  `onAuthStateChange` вместо сравнения строк в `mockAuth.js`.
+- `signInWithPassword`, `signUp`, `resetPasswordForEmail`, `signInWithOAuth`,
+  `signOut`, `onAuthStateChange`; проверка строк удалена вместе с `mockAuth.js`.
 - Подтверждение email включено; регистрация открыта — новый аккаунт получает
   пустой набор данных, а RLS не даёт увидеть чужие. Закрыть регистрацию можно
   позже в Dashboard без изменения схемы.
@@ -90,8 +90,14 @@ Dashboard — это платформенный уровень, политика
   `sessionStorage` без него; `AuthGate` дополнительно держит срок 30 дней /
   12 часов и вызывает `signOut()` по истечении — так сохраняется семантика
   `PRD.md` §3.9.
-- «Забыли пароль?» становится рабочим: письмо Supabase со ссылкой на сброс.
-- OAuth, magic link и несколько ролей не входят в эту версию.
+- «Забыли пароль?» — письмо Supabase со ссылкой на сброс; ссылка с
+  `type=recovery` распознаётся до инициализации клиента.
+- **Google OAuth:** провайдер Google в Supabase, callback
+  `https://hhohswcnwzowqdwrmtko.supabase.co/auth/v1/callback`. Кнопка на входе
+  и регистрации, `prompt=select_account`, проверка включённого провайдера до
+  редиректа. Автосвязывание с существующим подтверждённым email даёт тот же
+  `user_id`; другой адрес — новый пустой кабинет.
+- Magic link и роли не входят в эту версию.
 
 ## 6. Этапы
 
@@ -199,9 +205,8 @@ Dashboard — это платформенный уровень, политика
 - `.env.example` — шаблон без значений; `.env.local` в `.gitignore` и в
   репозиторий не попадает.
 - `src/lib/supabaseClient.js` — единственный `createClient`. Без переменных
-  окружения `supabase` равен `null`, приложение продолжает работать на
-  `localStorage`; `requireSupabase()` даёт понятную ошибку, когда клиент нужен,
-  но не настроен.
+  окружения `supabase` равен `null`, а `AuthGate` показывает экран «Нужна
+  настройка» с инструкцией; данные не загружаются.
 - Переменные: `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - Проверено сборкой библиотеки: без переменных `supabase === null` и
   `requireSupabase()` бросает понятную ошибку; с заполненными — создаётся один
@@ -219,9 +224,23 @@ Dashboard — это платформенный уровень, политика
 2. **Authentication → URL Configuration:** Site URL `http://127.0.0.1:5173`,
    Redirect URLs — `http://127.0.0.1:5173` и `http://127.0.0.1:5173/**`.
    Иначе письма подтверждения и сброса уведут на другой адрес.
-3. Проверить, что регистрация открыта, а подтверждение email включено (уже так:
+3. **Authentication → Emails / SMTP Settings** — лимиты писем. Встроенный SMTP
+   Supabase жёстко ограничивает отправку: после нескольких регистраций или
+   сбросов приходит 429 и блокировка на минуту. Варианты:
+   - увеличить **Rate limit for sending emails** (например, до 30 в час);
+   - подключить свой SMTP (Resend, SendGrid, Gmail и т. п.);
+   - временно выключить **Confirm email** — тогда регистрация входит сразу,
+     но подтверждение адреса не проверяется.
+   Для одного пользователя достаточно второго или третьего варианта.
+4. **Google OAuth.** В Google Cloud: OAuth consent screen (External, scopes
+   `openid`, `email`, `profile`), OAuth client ID типа Web application,
+   redirect URI `https://hhohswcnwzowqdwrmtko.supabase.co/auth/v1/callback`,
+   JavaScript origin `http://127.0.0.1:5173`. В Supabase:
+   Authentication → Providers → Google → включить и вставить Client ID/Secret.
+   Пока приложение в Google Testing — добавить свой адрес в Test users.
+5. Проверить, что регистрация открыта, а подтверждение email включено (уже так:
    `disable_signup: false`, `mailer_autoconfirm: false`).
-4. После этого — ручная проверка по `PRD.md` §10, пункты 16–24.
+6. После этого — ручная проверка по `PRD.md` §10, пункты 16–27.
 
 ## 13. Ручная проверка после настройки
 
@@ -236,3 +255,6 @@ Dashboard — это платформенный уровень, политика
    остаётся с введёнными значениями, повтор после включения сети проходит.
 7. Перенос: положить данные в `tutor-calendar:v1` (или использовать старую
    версию), войти в пустой аккаунт — данные появятся один раз, без дублей.
+8. Google: вход новым адресом → пустой кабинет; вход адресом существующего
+   email-аккаунта → тот же `user_id` и прежние данные; отмена в окне Google →
+   сообщение на экране входа; выход и повторный вход работают.
