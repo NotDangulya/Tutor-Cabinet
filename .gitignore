@@ -1,0 +1,32 @@
+# Установленные зависимости
+node_modules/
+.pnpm-store/
+
+# Сборка
+dist/
+dist-ssr/
+
+# Временные файлы инструментов
+.dsh-tmp/
+*.tsbuildinfo
+
+# Локальное окружение и секреты
+.env
+.env.*
+!.env.example
+*.local
+.npmrc.local
+
+# Логи
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# Мусор ОС и редакторов
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
