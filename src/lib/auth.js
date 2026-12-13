@@ -61,7 +61,8 @@ export function authErrorMessage(error) {
     return 'Google-вход не включён в Supabase: Authentication → Providers → Google.';
   }
   if (/redirect|url not allowed|invalid.*url/i.test(message)) {
-    return 'Адрес приложения не разрешён в Supabase. Добавьте http://127.0.0.1:5173 в Authentication → URL Configuration → Redirect URLs.';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'адрес приложения';
+    return `Адрес приложения не разрешён в Supabase. Добавьте ${origin} в Authentication → URL Configuration → Redirect URLs.`;
   }
   if (/could not find the table|relation .* does not exist/i.test(message)) {
     return 'Схема Supabase не применена: выполните supabase/migrations/0001_init.sql в SQL Editor.';

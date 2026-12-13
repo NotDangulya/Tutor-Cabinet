@@ -1793,35 +1793,6 @@ textarea {
   font-size: 12px;
 }
 
-.auth-demo {
-  margin-top: 20px;
-  padding: 12px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.auth-demo-title {
-  margin-bottom: 6px;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.auth-demo-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 0;
-}
-
-.auth-demo-row code {
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
-}
-
 .auth-warning {
   margin-top: 12px;
   color: var(--text-subtle);
@@ -1851,17 +1822,6 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.account-demo {
-  padding: 1px 6px;
-  border: 1px solid #4b3f7a;
-  border-radius: var(--radius-full);
-  color: #cfc6ff;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .account-fullname {
