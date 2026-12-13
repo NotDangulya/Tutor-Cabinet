@@ -35,4 +35,17 @@ export default defineConfig({
   optimizeDeps: {
     include: ['react', 'react-dom', 'radix-ui'],
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Вендоры меняются редко: отдельные чанки лучше кешируются.
+        advancedChunks: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 });
