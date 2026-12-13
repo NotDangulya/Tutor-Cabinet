@@ -5,7 +5,7 @@
    ============================================================ */
 
 :root {
-  --bg: #f8f9fa;
+  --bg: #f5f6f7;
   --surface: #ffffff;
   --line: #e6e8ec;
   --line-strong: #d9dce3;
@@ -22,8 +22,23 @@
   --primary-hover: #5b3fe0;
   --primary-soft: #ede8ff;
   --primary-foreground: #ffffff;
-  --surface-dark: #1a1a1a;
-  --surface-dark-raised: #2a2a2a;
+  --surface-dark: #262626;
+  --surface-dark-raised: #333333;
+  --accent-dark: #2d1e69;
+  --lavender: #b59fef;
+  --lavender-hover: #c6b6f5;
+  --lavender-soft: rgba(181, 159, 239, 0.16);
+  --on-surface-dark: #ffffff;
+  --on-surface-dark-muted: #b4b4bc;
+  --on-surface-dark-subtle: #93939c;
+  --panel-line: rgba(255, 255, 255, 0.09);
+  --panel-raised: #2b2b2b;
+  --panel-raised-hover: #3a3a3a;
+  --panel-field: #303030;
+  --panel-field-hover: #383838;
+  --panel-field-line: rgba(255, 255, 255, 0.36);
+  --panel-placeholder: #a6a6ae;
+  --danger-on-dark: #ff9e92;
   --text-secondary: #6e6e73;
   --text-subtle: #8e8e93;
   --input: #f1f3f5;
@@ -47,6 +62,18 @@
   --event-purple-surface: #f3ebff;
   --event-yellow-strong: #ffe4a8;
   --event-yellow-surface: #fff7e3;
+
+  /* Заливки карточек занятий: контрастнее пастели чипов */
+  --status-none-surface: #bfdbff;
+  --status-none-line: #9cc4fb;
+  --status-present-surface: #bdefd0;
+  --status-present-line: #93e0ad;
+  --status-absent-surface: #ffc8d9;
+  --status-absent-line: #f79fba;
+  --status-cancelled-surface: #dfdfe9;
+  --status-cancelled-line: #c4c4d2;
+  --status-moved-surface: #ffe3a3;
+  --status-moved-line: #f0c96f;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -341,8 +368,8 @@ body {
 }
 
 .day-head.is-today {
-  background: var(--surface-dark);
-  border-left-color: var(--surface-dark);
+  background: var(--accent-dark);
+  border-left-color: var(--accent-dark);
 }
 
 .day-head.is-today .dow,
@@ -362,11 +389,11 @@ body {
   border-top: 1px solid var(--line);
   background-image:
     linear-gradient(to bottom, #eceef2 1px, transparent 1px),
-    linear-gradient(to bottom, #f8f9fa 1px, transparent 1px);
+    linear-gradient(to bottom, #f5f6f7 1px, transparent 1px);
 }
 
 .day-col.is-today {
-  background-color: #fcfcfd;
+  background-color: #faf8ff;
 }
 
 .hour-label {
@@ -1712,6 +1739,35 @@ textarea {
   margin-top: 2px;
 }
 
+.auth-google {
+  width: 100%;
+  height: 38px;
+  gap: 8px;
+}
+
+.auth-google svg {
+  width: 16px;
+  height: 16px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-subtle);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
 .auth-notice code,
 .auth-warning code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -1821,19 +1877,430 @@ textarea {
   font-weight: 400;
 }
 
-/* ---------- JSON fallback ---------- */
+/* ============================================================
+   v1.9 — тёмная панель занятия и ученика
+   Палитра референса: #262626 / #b59fef / #2d1e69.
+   Тёмная поверхность — панель; поля, сегменты и поповеры
+   остаются светлыми «островками» (DESIGN.md §8.5).
+   ============================================================ */
 
-.json-export-dialog {
-  max-width: 720px;
+.panel {
+  background: var(--surface-dark);
+  border-left: 1px solid var(--panel-line);
+  color: var(--on-surface-dark);
 }
 
-.json-export-text {
-  width: 100%;
-  min-height: 320px;
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.45;
+.panel-head {
+  border-bottom-color: var(--panel-line);
 }
 
+.panel-title {
+  color: var(--on-surface-dark);
+}
 
+.panel-sub {
+  color: var(--on-surface-dark-muted);
+}
+
+.panel-foot {
+  background: var(--surface-dark);
+  border-top-color: var(--panel-line);
+}
+
+/* ---------- прокрутка ----------
+   Тонкий полупрозрачный ползунок без жёлоба: не спорит с тёмной
+   панелью и не отвлекает от полей. Ширина 6 px, зона захвата
+   расширяется за счёт hover-подсветки. */
+
+.panel-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  scrollbar-gutter: stable;
+}
+
+.panel-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.panel-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel-body::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.panel-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.panel-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.panel .student-picker {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.panel .student-picker::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.panel .student-picker::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.panel .student-picker::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.panel .student-picker::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36);
+}
+
+/* Сетка календаря — светлая поверхность, поэтому ползунок тёмный. */
+.grid-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 30, 30, 0.18) transparent;
+  scrollbar-gutter: stable;
+}
+
+.grid-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.grid-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.grid-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: rgba(30, 30, 30, 0.16);
+}
+
+.grid-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 30, 30, 0.3);
+}
+
+.grid-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---------- подписи и строки ---------- */
+
+.panel .field > label,
+.panel .field-head label {
+  color: var(--on-surface-dark-muted);
+}
+
+.panel .check,
+.panel .pick {
+  color: var(--on-surface-dark);
+}
+
+.panel .pick:hover {
+  background: var(--panel-raised-hover);
+}
+
+.panel .pick.on {
+  background: var(--lavender-soft);
+}
+
+.panel .student-picker,
+.panel .quick-add {
+  background: var(--panel-raised);
+  border-color: var(--panel-line);
+}
+
+.panel .hidden-note {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--on-surface-dark-muted);
+}
+
+.panel .hint {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--on-surface-dark-muted);
+}
+
+.panel .form-error {
+  background: rgba(200, 56, 42, 0.18);
+  color: var(--danger-on-dark);
+}
+
+.panel .req {
+  background: rgba(200, 56, 42, 0.22);
+  color: var(--danger-on-dark);
+}
+
+.panel .count,
+.panel .pick-grade,
+.panel .foot-hint {
+  color: var(--on-surface-dark-muted);
+}
+
+/* ---------- история занятий ученика ---------- */
+
+.panel .lesson-history li {
+  border-color: var(--panel-line);
+}
+
+.panel .lesson-history li.is-clickable:hover {
+  border-color: var(--lavender);
+  background: rgba(181, 159, 239, 0.1);
+}
+
+.panel .lh-date {
+  color: var(--on-surface-dark);
+}
+
+.panel .lh-time {
+  color: var(--on-surface-dark-subtle);
+}
+
+.panel .lh-topic {
+  color: #cfcfd6;
+}
+
+.panel .lh-status,
+.panel .lh-unpaid {
+  color: var(--on-surface-dark-muted);
+}
+
+/* ---------- поля и контролы ---------- */
+
+.panel [data-slot="select-trigger"] {
+  background: var(--input);
+  color: var(--text);
+}
+
+.panel [data-slot="checkbox"] {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.panel [data-slot="checkbox"][data-state="checked"] {
+  border-color: var(--lavender);
+  background: var(--lavender);
+  color: #1e1e1e;
+}
+
+.panel .check input {
+  accent-color: var(--lavender);
+}
+
+.panel [data-slot="toggle-group"],
+.panel .seg {
+  background: var(--input);
+}
+
+.panel [data-slot="toggle-group-item"],
+.panel .seg button {
+  color: #5f5f66;
+}
+
+.panel [data-slot="toggle-group-item"][data-state="on"],
+.panel .seg button.on {
+  background: #ffffff;
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+
+/* ---------- кнопки ---------- */
+
+.panel [data-slot="button"][data-variant="primary"] {
+  background: var(--lavender);
+  color: #1e1e1e;
+  font-weight: 600;
+}
+
+.panel [data-slot="button"][data-variant="primary"]:hover {
+  background: var(--lavender-hover);
+  color: #1e1e1e;
+}
+
+.panel [data-slot="button"][data-variant="ghost"] {
+  color: var(--on-surface-dark-muted);
+}
+
+.panel [data-slot="button"][data-variant="ghost"]:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--on-surface-dark);
+}
+
+.panel [data-slot="button"][data-variant="link"] {
+  color: var(--lavender);
+}
+
+.panel [data-slot="button"][data-variant="link"]:hover {
+  color: var(--lavender-hover);
+}
+
+.panel [data-slot="button"][data-variant="destructive"] {
+  background: rgba(200, 56, 42, 0.16);
+  color: var(--danger-on-dark);
+}
+
+.panel [data-slot="button"][data-variant="destructive"]:hover {
+  background: rgba(200, 56, 42, 0.26);
+  color: var(--danger-on-dark);
+}
+
+/* ---------- фокус на тёмной поверхности ---------- */
+
+.panel button:focus-visible,
+.panel a:focus-visible,
+.panel input:focus-visible,
+.panel select:focus-visible,
+.panel textarea:focus-visible {
+  outline-color: var(--lavender);
+}
+
+/* ============================================================
+   v2.0 — тёмные поля панели, контрастные карточки без полосы,
+   скруглённая сетка и статичная линия текущего времени
+   ============================================================ */
+
+/* ---------- поля ввода в тёмной панели ---------- */
+
+.panel input[type="text"],
+.panel input[type="tel"],
+.panel input[type="url"],
+.panel input[type="date"],
+.panel textarea,
+.panel select {
+  border: 1px solid var(--panel-field-line);
+  background: var(--panel-field);
+  color: #ffffff;
+}
+
+.panel input::placeholder,
+.panel textarea::placeholder {
+  color: var(--panel-placeholder);
+}
+
+.panel input[type="text"]:focus,
+.panel input[type="tel"]:focus,
+.panel input[type="url"]:focus,
+.panel input[type="date"]:focus,
+.panel textarea:focus,
+.panel select:focus {
+  border-color: var(--lavender);
+  background: var(--panel-field-hover);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(181, 159, 239, 0.28);
+}
+
+.panel [data-slot="select-trigger"] {
+  border: 1px solid var(--panel-field-line);
+  background: var(--panel-field);
+  color: #ffffff;
+}
+
+.panel [data-slot="select-trigger"] svg {
+  color: var(--on-surface-dark-muted);
+}
+
+.panel [data-slot="select-trigger"]:focus-visible,
+.panel [data-slot="select-trigger"][data-state="open"] {
+  border-color: var(--lavender);
+  background: var(--panel-field-hover);
+  box-shadow: 0 0 0 3px rgba(181, 159, 239, 0.28);
+}
+
+/* ---------- сегменты в тёмной панели ---------- */
+
+.panel [data-slot="toggle-group"],
+.panel .seg {
+  border: 1px solid var(--panel-field-line);
+  background: var(--panel-field);
+}
+
+.panel [data-slot="toggle-group-item"],
+.panel .seg button {
+  color: var(--on-surface-dark-muted);
+}
+
+.panel [data-slot="toggle-group-item"][data-state="on"],
+.panel .seg button.on {
+  background: var(--lavender);
+  color: #1e1e1e;
+  box-shadow: none;
+}
+
+.panel [data-slot="checkbox"] {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- карточки занятий: сильнее заливка, без левой полосы ---------- */
+
+.lesson {
+  border-left-width: 1px;
+}
+
+.st-none {
+  background: var(--status-none-surface);
+  border-color: var(--status-none-line);
+  border-left-color: var(--status-none-line);
+}
+
+.st-present {
+  background: var(--status-present-surface);
+  border-color: var(--status-present-line);
+  border-left-color: var(--status-present-line);
+}
+
+.st-absent {
+  background: var(--status-absent-surface);
+  border-color: var(--status-absent-line);
+  border-left-color: var(--status-absent-line);
+}
+
+.st-cancelled {
+  background: var(--status-cancelled-surface);
+  border-color: var(--status-cancelled-line);
+  border-left-color: var(--status-cancelled-line);
+}
+
+.st-moved {
+  background: var(--status-moved-surface);
+  border-color: var(--status-moved-line);
+  border-left-color: var(--status-moved-line);
+}
+
+.lesson .chip {
+  border: 1px solid rgba(30, 30, 30, 0.12);
+}
+
+.lesson .l-time {
+  color: #55555c;
+}
+
+/* ---------- сетка календаря — карточка со скруглением ---------- */
+
+.grid-scroll {
+  margin: 0 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+/* ---------- линия текущего времени без анимации ---------- */
+
+.now-line {
+  transition: none;
+}
+
+/* ---------- окно смены имени ---------- */
+
+.rename-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
