@@ -39,7 +39,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // Вендоры меняются редко: отдельные чанки лучше кешируются.
-        advancedChunks: {
+        codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
