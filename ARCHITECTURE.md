@@ -61,7 +61,10 @@ index.html
 кабинетом. Флажок «Запомнить меня» выбирает хранилище сессии до OAuth-
 редиректа, а срок 30 дней / 12 часов ставится после возвращения
 (`ensureSessionExpiry`). Ошибка OAuth приходит в адресе (`?error=`), её
-разбирает `consumeOAuthError`. Имя профиля: `display_name` → `full_name` →
+разбирает `consumeOAuthError`. Адрес возврата после OAuth и писем собирает
+`appRedirectUrl()`: `window.location.origin` + `import.meta.env.BASE_URL`,
+потому что `origin` не содержит путь и на GitHub Pages возврат уходил бы
+в корень домена без `/Tutor-Cabinet/`. Имя профиля: `display_name` → `full_name` →
 `name` из Google → email-префикс. Имя можно изменить в меню аккаунта
 (`updateDisplayName`): обновляется `profiles.display_name`, при отсутствии
 строки — `user_metadata.display_name`; после успеха `AuthGate` обновляет
@@ -303,7 +306,7 @@ repository.saveLessons(created)
 | Workflow | `.github/workflows/ci.yml` |
 | Тесты | `tests/unit/*.test.js`, `tests/smoke/app.test.jsx` |
 
-Порядок в CI: установка зависимостей → `pnpm test` (46 тестов) → `pnpm build`
+Порядок в CI: установка зависимостей → `pnpm test` (50 тестов) → `pnpm build`
 с `VITE_BASE=/<репозиторий>/` → выгрузка `dist` в GitHub Pages → smoke-проверка
 опубликованного адреса (страница отдаёт HTML с `id="root"`, файл бандла
 скачивается).

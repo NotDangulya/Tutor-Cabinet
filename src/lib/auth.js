@@ -14,6 +14,18 @@ const TAB_SESSION_MS = 12 * 60 * 60 * 1000;
 
 export { isRememberEnabled, isSupabaseConfigured };
 
+// Адрес приложения для возврата после OAuth и писем Supabase.
+// window.location.origin не содержит путь, поэтому на GitHub Pages
+// (адрес вида https://<пользователь>.github.io/<репозиторий>/) возврат
+// уходил бы в корень домена и терял приложение. BASE_URL знает базу
+// сборки: «/Tutor-Cabinet/» на Pages и «/» локально.
+export function appRedirectUrl() {
+  if (typeof window === 'undefined') return undefined;
+  const base = String(import.meta.env.BASE_URL || '/');
+  const path = base.startsWith('/') ? base : `/${base}`;
+  return `${window.location.origin}${path}`;
+}
+
 export function isNetworkError(error) {
   if (!error) return false;
   if (error instanceof TypeError) return true;
@@ -61,8 +73,7 @@ export function authErrorMessage(error) {
     return 'Google-вход не включён в Supabase: Authentication → Providers → Google.';
   }
   if (/redirect|url not allowed|invalid.*url/i.test(message)) {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'адрес приложения';
-    return `Адрес приложения не разрешён в Supabase. Добавьте ${origin} в Authentication → URL Configuration → Redirect URLs.`;
+    return `Адрес приложения не разрешён в Supabase. Добавьте ${appRedirectUrl() || 'адрес приложения'} в Authentication → URL Configuration → Redirect URLs.`;
   }
   if (/could not find the table|relation .* does not exist/i.test(message)) {
     return 'Схема Supabase не применена: выполните supabase/migrations/0001_init.sql в SQL Editor.';
@@ -171,7 +182,7 @@ export async function signInWithGoogle(remember) {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        redirectTo: appRedirectUrl(),
         queryParams: { prompt: 'select_account' },
       },
     });
@@ -234,7 +245,7 @@ export async function signUp(email, password, name) {
     password,
     options: {
       data: { display_name: name || '' },
-      emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      emailRedirectTo: appRedirectUrl(),
     },
   });
   if (error) return failResult(error);
@@ -275,7 +286,7 @@ export async function sendResetEmail(email) {
   if (!isSupabaseConfigured) {
     return { ok: false, error: 'Supabase не настроен: заполните .env.local.', retryAfter: 0 };
   }
-  const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const redirectTo = appRedirectUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
   if (error) return failResult(error);
   return {
@@ -288,7 +299,7 @@ export async function resendConfirmation(email) {
   if (!isSupabaseConfigured) {
     return { ok: false, error: 'Supabase не настроен: заполните .env.local.', retryAfter: 0 };
   }
-  const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+  const redirectTo = appRedirectUrl();
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email,

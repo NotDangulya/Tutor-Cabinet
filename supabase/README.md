@@ -36,6 +36,11 @@ supabase/
 - `Site URL`: `https://notdangulya.github.io/Tutor-Cabinet/`
 - `Redirect URLs`: тот же адрес и `http://127.0.0.1:5173` для локальной работы.
 
+Адрес возврата приложение берёт из `appRedirectUrl()` (`src/lib/auth.js`):
+`origin` + `BASE_URL`, то есть на Pages — `https://notdangulya.github.io/Tutor-Cabinet/`.
+Поэтому в списке Redirect URLs нужен адрес **с путём репозитория и завершающей
+косой чертой**, ровно в таком виде.
+
 ## Правила
 
 - Ключи хранятся только в `.env.local` (он в `.gitignore`): `VITE_SUPABASE_URL`
